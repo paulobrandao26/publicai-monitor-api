@@ -61,3 +61,28 @@ export function buscarTrechos(
     .slice(0, quantos)
     .map((r) => r.trecho);
 }
+
+/**
+ * Junta aos melhores trechos os que vêm logo antes e depois deles: uma lista de
+ * documentos costuma continuar no trecho vizinho. Devolve na ordem do edital.
+ */
+export function comVizinhos(
+  todos: Trecho[],
+  achados: Trecho[],
+  maximo: number,
+): Trecho[] {
+  const escolhidos = new Set<number>();
+  const incluir = (i: number, arquivo: string) => {
+    if (escolhidos.size < maximo && todos[i]?.arquivo === arquivo)
+      escolhidos.add(i);
+  };
+  const posicoes = achados.map((a) => todos.indexOf(a));
+  // Primeiro os 4 melhores, depois os vizinhos deles, e por fim os outros achados.
+  posicoes.slice(0, 4).forEach((i) => incluir(i, todos[i].arquivo));
+  for (const i of posicoes.slice(0, 4)) {
+    incluir(i - 1, todos[i].arquivo);
+    incluir(i + 1, todos[i].arquivo);
+  }
+  posicoes.slice(4).forEach((i) => incluir(i, todos[i].arquivo));
+  return [...escolhidos].sort((a, b) => a - b).map((i) => todos[i]);
+}
