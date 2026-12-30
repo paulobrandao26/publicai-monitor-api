@@ -10,6 +10,8 @@ import { dividir, Trecho } from './trechos';
 
 const MAX_ARQUIVOS = 6;
 const MAX_BYTES = 20 * 1024 * 1024; // o servidor grátis tem 512 MB de memória
+const CACHE_MS = 60 * 60 * 1000;
+const MAX_GUARDADOS = 15; // editais na memória, para a segunda pergunta ser rápida
 const MIN_LETRAS_POR_PAGINA = 40; // abaixo disso, a página é foto (escaneada)
 
 export type Situacao =
@@ -24,6 +26,11 @@ export interface ArquivoLido {
   situacao: Situacao;
   paginas: number | null;
   trechos: number;
+}
+
+export interface Edital {
+  arquivos: ArquivoLido[];
+  trechos: Trecho[];
 }
 
 interface ArquivoPncp {
@@ -45,24 +52,35 @@ export interface Compra {
 export class EditaisService {
   private readonly logger = new Logger(EditaisService.name);
   private readonly baseUrl = 'https://pncp.gov.br/api/pncp/v1';
-  private readonly lendo = new Map<
+  private readonly lidos = new Map<
     string,
-    Promise<{ arquivos: ArquivoLido[]; trechos: Trecho[] }>
+    { leitura: Promise<Edital>; validoAte: number }
   >();
 
   /** Baixa os arquivos da licitação e devolve o texto dividido em trechos. */
-  ler(compra: Compra) {
+  ler(compra: Compra): Promise<Edital> {
     const chave = `${compra.cnpj}/${compra.ano}/${compra.sequencial}`;
-    // Dois pedidos juntos do mesmo edital baixam uma vez só.
-    let leitura = this.lendo.get(chave);
-    if (!leitura) {
-      leitura = this.lerTudo(compra).finally(() => this.lendo.delete(chave));
-      this.lendo.set(chave, leitura);
-    }
+    const salvo = this.lidos.get(chave);
+    if (salvo && salvo.validoAte > Date.now()) return salvo.leitura;
+
+    // Guarda a promessa: dois pedidos juntos do mesmo edital baixam uma vez só.
+    const leitura = this.lerTudo(compra);
+    this.lidos.delete(chave);
+    this.lidos.set(chave, { leitura, validoAte: Date.now() + CACHE_MS });
+    if (this.lidos.size > MAX_GUARDADOS)
+      this.lidos.delete([...this.lidos.keys()][0]);
+
+    // Falhou (ou algum arquivo falhou)? Não guarda, para tentar de novo depois.
+    const esquecer = () => {
+      if (this.lidos.get(chave)?.leitura === leitura) this.lidos.delete(chave);
+    };
+    leitura.then((e) => {
+      if (e.arquivos.some((a) => a.situacao === 'falhou')) esquecer();
+    }, esquecer);
     return leitura;
   }
 
-  private async lerTudo(compra: Compra) {
+  private async lerTudo(compra: Compra): Promise<Edital> {
     const lista = await this.listarArquivos(compra);
     const arquivos: ArquivoLido[] = [];
     const trechos: Trecho[] = [];
