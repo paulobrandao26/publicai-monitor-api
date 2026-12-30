@@ -1,8 +1,8 @@
-# API do monitor de licitações
+# Licitaí · API
 
 Procura licitações públicas abertas, usa IA para dar uma nota de quanto cada uma combina com a empresa e avisa no Telegram todos os dias.
 
-> O site fica em [publicai-monitor-web](https://github.com/paulobrandao26/publicai-monitor-web).
+> O site fica em [licitai-web](https://github.com/paulobrandao26/licitai-web).
 
 ## O problema
 
