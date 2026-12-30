@@ -13,6 +13,7 @@ process.env.GROQ_API_KEY = 'teste';
 
 import { AppModule } from '../src/app.module';
 import { BancoService } from '../src/banco/banco.service';
+import { CacheService } from '../src/cache/cache.service';
 import { configurar } from '../src/configurar';
 import { AnaliseService } from '../src/licitacoes/analise.service';
 import { PncpService } from '../src/licitacoes/pncp.service';
@@ -99,7 +100,7 @@ describe('API', () => {
 
   beforeEach(async () => {
     await banco.consultar('TRUNCATE perfis CASCADE');
-    (app.get(PncpService) as any).cache.clear();
+    (app.get(CacheService) as any).memoria.clear();
     const limites = app.get<any>(ThrottlerStorage);
     limites.storage.clear();
     limites.hitExpirations.clear();
@@ -240,7 +241,7 @@ describe('API', () => {
 
     await rodar().expect(200, { perfis: 1, alertasEnviados: 0, falhas: 0 });
     compras.push(compra(2, 'Compra de notebook'));
-    (app.get(PncpService) as any).cache.clear();
+    (app.get(CacheService) as any).memoria.clear();
     await rodar().expect(200, { perfis: 1, alertasEnviados: 1, falhas: 0 });
     expect(mensagens[2].text).toContain('notebook');
     expect(mensagens[2].text).not.toContain('computadores');

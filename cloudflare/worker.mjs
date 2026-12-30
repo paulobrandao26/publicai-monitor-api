@@ -1,7 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { handleAsNodeRequest } from 'cloudflare:node';
 
-const PORTA = 3000;
+// O objeto sai da memória depois de uns 10 s parado e volta no próximo pedido,
+// mas o que está fora da classe pode continuar vivo. Por isso cada volta fecha o
+// servidor antigo e usa outra porta: repetir a mesma dá "EADDRINUSE".
+let proximaPorta = 3000;
+let servidorAntigo;
 
 /**
  * O NestJS inteiro roda aqui dentro. No plano grátis um Worker comum só tem 10 ms
@@ -9,41 +13,51 @@ const PORTA = 3000;
  */
 export class Api extends DurableObject {
   iniciar() {
-    this.app ??= ligar().catch((e) => {
-      this.app = undefined; // falhou? tenta de novo no próximo pedido
+    this.ligado ??= ligar(this.ctx.storage).catch((e) => {
+      this.ligado = undefined; // falhou? tenta de novo no próximo pedido
       throw e;
     });
-    return this.app;
+    return this.ligado;
   }
 
   async fetch(pedido) {
-    await this.iniciar();
+    const { porta } = await this.iniciar();
     // IP verdadeiro do visitante, para o limite de pedidos não ser burlado.
     const headers = new Headers(pedido.headers);
     headers.set(
       'x-forwarded-for',
       pedido.headers.get('cf-connecting-ip') ?? '',
     );
-    return handleAsNodeRequest(PORTA, new Request(pedido, { headers }));
+    return handleAsNodeRequest(porta, new Request(pedido, { headers }));
   }
 
   async enviarAlertas() {
-    const app = await this.iniciar();
+    await this.ctx.storage.deleteAll(); // é só cache: começa o dia com dados novos
+    const { app } = await this.iniciar();
     const { AlertasService } =
       await import('../dist/alertas/alertas.service.js');
     return app.get(AlertasService).executar();
   }
 }
 
-async function ligar() {
+async function ligar(armazem) {
   await import('reflect-metadata');
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../dist/app.module.js');
+  const { CacheService } = await import('../dist/cache/cache.service.js');
   const { configurar } = await import('../dist/configurar.js');
-  const app = await NestFactory.create(AppModule);
+
+  const app = await NestFactory.create(AppModule, {
+    logger: ['warn', 'error'],
+  });
   configurar(app);
-  await app.listen(PORTA);
-  return app;
+  app.get(CacheService).armazem = armazem;
+
+  servidorAntigo?.close();
+  const porta = proximaPorta++;
+  await app.listen(porta);
+  servidorAntigo = app.getHttpServer();
+  return { app, porta };
 }
 
 const servidor = (env) =>

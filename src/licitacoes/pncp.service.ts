@@ -4,30 +4,29 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import axios from 'axios';
+import { CacheService } from '../cache/cache.service';
 import { converterDoPncp, estaAberta, Licitacao } from './licitacao';
 
 const TAMANHO_PAGINA = 50;
 const MAX_PAGINAS_ESTADO = 30; // cobre 1.500 por estado e modalidade
 const MAX_PAGINAS_BRASIL = 8;
-const CACHE_MS = 30 * 60 * 1000;
+const NOVO_MS = 30 * 60 * 1000;
+// Até 3 horas, mostra a lista guardada na hora e atualiza por trás.
+const ACEITAVEL_MS = 3 * 60 * 60 * 1000;
 const DIAS_A_FRENTE = 180;
 
 // Códigos do PNCP. Dispensas são compras menores, boas para empresa pequena.
 const PREGAO_ELETRONICO = 6;
 const DISPENSA = 8;
 
-interface Cache {
-  dados: Licitacao[];
-  validoAte: number;
-}
-
 @Injectable()
 export class PncpService {
   private readonly logger = new Logger(PncpService.name);
   private readonly baseUrl = 'https://pncp.gov.br/api/consulta/v1';
-  // O PNCP limita chamadas (erro 429). Guardamos a lista e filtramos aqui.
-  private readonly cache = new Map<string, Cache>();
   private readonly carregando = new Map<string, Promise<Licitacao[]>>();
+
+  // O PNCP limita chamadas (erro 429). Guardamos a lista e filtramos aqui.
+  constructor(private readonly cache: CacheService) {}
 
   /** Licitações que ainda recebem propostas. Sem estado, traz só uma amostra do Brasil. */
   async listarAbertas(ufs: string[] = []): Promise<Licitacao[]> {
@@ -43,30 +42,40 @@ export class PncpService {
   }
 
   private async listar(modalidade: number, uf?: string): Promise<Licitacao[]> {
-    const chave = `${modalidade}:${uf ?? 'BR'}`;
-    const salvo = this.cache.get(chave);
-    if (salvo && salvo.validoAte > Date.now()) return salvo.dados;
+    const chave = `pncp:${modalidade}:${uf ?? 'BR'}`;
+    const salvo = await this.cache.ler<Licitacao[]>(chave);
+    const idade = salvo ? Date.now() - salvo.salvoEm : Infinity;
+    if (salvo && idade < NOVO_MS) return salvo.dados;
 
-    // Se já tem uma carga em andamento, espera a mesma (não repete chamadas).
-    let promessa = this.carregando.get(chave);
-    if (!promessa) {
-      promessa = this.buscarPaginas(modalidade, uf).finally(() =>
-        this.carregando.delete(chave),
-      );
-      this.carregando.set(chave, promessa);
+    const carga = this.carregar(chave, modalidade, uf);
+    if (salvo && idade < ACEITAVEL_MS) {
+      carga.catch((e) => this.logger.warn(`${chave}: ${e?.message}`));
+      return salvo.dados;
     }
-
     try {
-      const dados = await promessa;
-      this.cache.set(chave, { dados, validoAte: Date.now() + CACHE_MS });
-      return dados;
+      return await carga;
     } catch (e: any) {
-      this.logger.warn(`PNCP ${chave} falhou: ${e?.message}`);
+      this.logger.warn(`${chave} falhou: ${e?.message}`);
       if (salvo) return salvo.dados; // melhor uma lista antiga do que nada
       throw new ServiceUnavailableException(
         'O portal do governo (PNCP) não respondeu. Tente de novo em instantes.',
       );
     }
+  }
+
+  /** Se já tem uma carga em andamento, espera a mesma (não repete chamadas). */
+  private carregar(chave: string, modalidade: number, uf?: string) {
+    let carga = this.carregando.get(chave);
+    if (!carga) {
+      carga = this.buscarPaginas(modalidade, uf)
+        .then(async (dados) => {
+          await this.cache.guardar(chave, dados);
+          return dados;
+        })
+        .finally(() => this.carregando.delete(chave));
+      this.carregando.set(chave, carga);
+    }
+    return carga;
   }
 
   private async buscarPaginas(modalidade: number, uf?: string) {
