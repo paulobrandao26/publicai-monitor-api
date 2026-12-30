@@ -17,7 +17,12 @@ export async function lerPaginas(
   formato: 'pdf' | 'docx',
 ): Promise<Pagina[]> {
   if (formato === 'docx') {
-    const { value } = await mammoth.extractRawText({ buffer: dados });
+    // No Node a biblioteca lê `buffer`; no Cloudflare, `arrayBuffer`.
+    const entrada = {
+      buffer: dados,
+      arrayBuffer: new Uint8Array(dados).buffer,
+    };
+    const { value } = await mammoth.extractRawText(entrada);
     return [{ numero: null, texto: value }];
   }
   // A biblioteca só existe em ESM, por isso o import dentro da função.

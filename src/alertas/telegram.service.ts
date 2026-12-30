@@ -27,8 +27,7 @@ export class TelegramService implements OnApplicationBootstrap {
     }
     try {
       this.usuario = (await this.chamar('getMe')).username;
-      // O Render preenche RENDER_EXTERNAL_URL sozinho.
-      const url = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+      const url = process.env.PUBLIC_URL;
       if (!url) {
         this.logger.warn(
           'Sem PUBLIC_URL: o robô envia, mas não recebe /start.',

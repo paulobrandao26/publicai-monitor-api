@@ -9,7 +9,7 @@ import { descobrirFormato, lerPaginas } from './leitor';
 import { dividir, Trecho } from './trechos';
 
 const MAX_ARQUIVOS = 6;
-const MAX_BYTES = 20 * 1024 * 1024; // o servidor grátis tem 512 MB de memória
+const MAX_BYTES = 15 * 1024 * 1024; // o Cloudflare dá 128 MB de memória
 const CACHE_MS = 60 * 60 * 1000;
 const MAX_GUARDADOS = 15; // editais na memória, para a segunda pergunta ser rápida
 const MIN_LETRAS_POR_PAGINA = 40; // abaixo disso, a página é foto (escaneada)

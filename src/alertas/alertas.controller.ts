@@ -33,7 +33,7 @@ export class AlertasController {
     private readonly telegram: TelegramService,
   ) {}
 
-  /** Chamada uma vez por dia pelo GitHub Actions. */
+  /** Para disparar na mão. Todo dia quem chama é o agendamento do Cloudflare. */
   @HttpCode(200)
   @Post('alertas/executar')
   executar(@Headers('x-cron-secret') segredo?: string) {

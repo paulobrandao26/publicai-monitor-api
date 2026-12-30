@@ -11,7 +11,7 @@ Quem vende para o governo precisa procurar licitação todo dia, e a maior parte
 ## Como funciona
 
 ```
- GitHub Actions (todo dia, 7h17)
+ Cloudflare Cron (todo dia, 7h17)
         │
         ▼
  perfis com alerta ─► PNCP (licitações abertas nos estados do perfil)
@@ -27,7 +27,9 @@ Quem vende para o governo precisa procurar licitação todo dia, e a maior parte
 |---|---|
 | `src/licitacoes` | Consulta o PNCP, filtra e pede a nota para a IA |
 | `src/perfis` | Cadastro da empresa: ramo, palavras, estados e faixa de valor |
+| `src/editais` | Lê o edital (PDF e Word), acha os trechos certos e responde perguntas citando a página |
 | `src/alertas` | Robô do Telegram e envio diário |
+| `cloudflare` | Entrada da API no Cloudflare Workers |
 | `src/banco` | Conexão com o Postgres e criação das tabelas |
 
 ## Decisões e por quê
@@ -35,7 +37,8 @@ Quem vende para o governo precisa procurar licitação todo dia, e a maior parte
 - **Filtro simples antes da IA.** Palavra e valor cortam a maior parte de graça. A IA só avalia até 20 licitações por perfil.
 - **10 licitações por chamada de IA.** Gasta menos do limite gratuito do que uma chamada para cada.
 - **"Sem nota" é diferente de "nota 0".** Se a IA falhar, a licitação não é descartada e volta no próximo alerta.
-- **Agendamento fora do servidor.** O plano grátis do Render dorme, então um agendador interno não dispararia. O GitHub Actions acorda a API e pede o envio.
+- **NestJS dentro de um Durable Object do Cloudflare.** Não hiberna como outros planos grátis. O Worker comum só tem 10 ms de processamento por pedido, pouco para ler um edital; o Durable Object tem 30 s. O agendamento diário também é do Cloudflare.
+- **A resposta sobre o edital sempre mostra a fonte.** Sem trecho que comprove, a API diz que não achou, em vez de completar com o que a IA "sabe".
 - **Perfil sem login, por enquanto.** O endereço do perfil é um código aleatório (UUID), e nenhuma rota lista perfis.
 
 ## Rotas
@@ -44,6 +47,7 @@ Quem vende para o governo precisa procurar licitação todo dia, e a maior parte
 |---|---|
 | `GET /` | Mostra o que está ligado (banco, IA, Telegram) |
 | `GET /licitacoes/buscar?palavra=&uf=` | Busca avulsa |
+| `POST /editais/:cnpj/:ano/:sequencial/perguntas` | Pergunta sobre o edital |
 | `POST /perfis` · `GET`, `PUT`, `DELETE /perfis/:id` | Perfil da empresa |
 | `GET /perfis/:id/oportunidades` | Licitações abertas que combinam com o perfil |
 | `POST /alertas/executar` | Envio diário (exige `x-cron-secret`) |
@@ -59,6 +63,10 @@ npm run start:dev
 
 Só a busca funciona sem banco. Para perfis e alertas, preencha `DATABASE_URL`.
 
+## Publicar
+
+O Cloudflare publica sozinho a cada envio para a `main`. As chaves ficam em **Settings > Variables and Secrets** do Worker.
+
 ## Testes
 
 ```bash
@@ -71,5 +79,6 @@ Os testes de integração **apagam a tabela de perfis**: use um banco só para t
 ## Limites conhecidos
 
 - Só consulta o PNCP, em pregão eletrônico e dispensa. Outros portais ficam de fora.
-- A nota se baseia no título da licitação, não no edital. O próximo passo é ler o edital com RAG.
-- O GitHub pausa agendamentos em repositório público que fica 60 dias sem atividade.
+- A nota se baseia no título da licitação, não no edital.
+- A busca dos trechos do edital é por palavras (BM25). O próximo passo é usar embeddings.
+- Edital escaneado (foto) e arquivo .zip ainda não são lidos.
