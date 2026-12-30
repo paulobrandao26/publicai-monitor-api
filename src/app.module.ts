@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AlertasModule } from './alertas/alertas.module';
 import { AppController } from './app.controller';
 import { BancoModule } from './banco/banco.module';
+import { EditaisModule } from './editais/editais.module';
 import { LicitacoesModule } from './licitacoes/licitacoes.module';
 
 @Module({
@@ -14,6 +15,7 @@ import { LicitacoesModule } from './licitacoes/licitacoes.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     BancoModule,
     LicitacoesModule,
+    EditaisModule,
     AlertasModule,
   ],
   controllers: [AppController],
