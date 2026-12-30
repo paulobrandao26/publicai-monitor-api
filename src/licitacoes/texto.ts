@@ -10,8 +10,11 @@ export function normalizar(texto: string): string {
 /** Corta o final que muda no plural: "manutenções" e "manutenção" viram "manutenc". */
 export function radical(palavra: string): string {
   if (palavra.length < 5) return palavra;
-  if (palavra.endsWith('oes')) return palavra.slice(0, -3);
-  if (palavra.endsWith('ao')) return palavra.slice(0, -2);
+  if (/(ao|oes)$/.test(palavra)) {
+    const inicio = palavra.replace(/(ao|oes)$/, '');
+    // Início curto demais confunde: "viol" acharia "violência" em vez de "violão".
+    return inicio.length < 5 ? `${inicio}ao` : inicio;
+  }
   if (/(res|ses|is)$/.test(palavra)) return palavra.slice(0, -2);
   if (/[sl]$/.test(palavra)) return palavra.slice(0, -1);
   return palavra;
@@ -19,7 +22,9 @@ export function radical(palavra: string): string {
 
 // Siglas curtas precisam bater por inteiro: "TI" não pode achar "tinta".
 const combina = (palavra: string, busca: string) =>
-  busca.length <= 3 ? palavra === busca : palavra.startsWith(busca);
+  busca.length <= 3
+    ? palavra === busca
+    : palavra.startsWith(busca) || radical(palavra) === busca;
 
 const LIGACAO = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'para', 'em']);
 

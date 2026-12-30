@@ -9,6 +9,9 @@ describe('contemTermo', () => {
     ['Limpeza: aquisição de material', 'material de limpeza'],
     ['Suportes técnicos em TI', 'suporte tecnico'],
     ['Serviços de TI', 'TI'],
+    ['Compra de violões', 'violão'],
+    ['Compra de violão', 'violões'],
+    ['Aparelho televisor', 'televisão'],
   ])('"%s" contém "%s"', (texto, termo) => {
     expect(contemTermo(texto, termo)).toBe(true);
   });
@@ -16,6 +19,7 @@ describe('contemTermo', () => {
   it.each([
     ['Construção de parede', 'rede'],
     ['Compra de tinta', 'TI'],
+    ['Combate à violência', 'violão'],
     ['Material de construção', 'material de limpeza'],
     ['Qualquer coisa', '   '],
     ['Qualquer coisa', 'de'],
