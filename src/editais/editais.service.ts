@@ -125,6 +125,26 @@ export class EditaisService {
     }));
   }
 
+  /** O PNCP às vezes recusa ou derruba a conexão: vale tentar de novo. */
+  private async baixar(url: string, tentativa = 1): Promise<ArrayBuffer> {
+    try {
+      const { data } = await axios.get<ArrayBuffer>(url, {
+        responseType: 'arraybuffer',
+        timeout: 60_000,
+        maxContentLength: MAX_BYTES,
+      });
+      return data;
+    } catch (e) {
+      const status = isAxiosError(e) ? e.response?.status : undefined;
+      const semConserto =
+        /maxContentLength/.test(mensagem(e)) ||
+        (status !== undefined && status < 500 && status !== 429);
+      if (semConserto || tentativa >= 3) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500 * tentativa));
+      return this.baixar(url, tentativa + 1);
+    }
+  }
+
   /** Um arquivo com problema não derruba os outros: volta com a situação. */
   private async lerArquivo(compra: Compra, sequencial: number, nome: string) {
     const semTexto = (situacao: Situacao, paginas: number | null = null) => ({
@@ -132,14 +152,7 @@ export class EditaisService {
       trechos: [] as Trecho[],
     });
     try {
-      const { data } = await axios.get<ArrayBuffer>(
-        `${this.pasta(compra)}/${sequencial}`,
-        {
-          responseType: 'arraybuffer',
-          timeout: 60_000,
-          maxContentLength: MAX_BYTES,
-        },
-      );
+      const data = await this.baixar(`${this.pasta(compra)}/${sequencial}`);
       const dados = Buffer.from(data);
       const formato = descobrirFormato(dados);
       if (formato === 'outro') return semTexto('formato_nao_suportado');

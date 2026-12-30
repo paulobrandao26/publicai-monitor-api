@@ -35,6 +35,10 @@ export class PerguntasService {
         'A IA não está ligada neste servidor.',
       );
     const { arquivos, trechos } = await this.editais.ler(compra);
+    if (!trechos.length && arquivos.some((a) => a.situacao === 'falhou'))
+      throw new ServiceUnavailableException(
+        'O portal do governo não entregou o edital agora. Tente de novo em instantes.',
+      );
     if (!trechos.length) {
       return {
         encontrou: false,
