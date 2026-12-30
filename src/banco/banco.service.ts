@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS perfis (
   telegram_chat_id text,
   criado_em timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE perfis ADD COLUMN IF NOT EXISTS so_federal boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS avaliacoes (
   perfil_id uuid NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
   licitacao_id text NOT NULL,

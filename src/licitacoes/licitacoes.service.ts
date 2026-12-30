@@ -13,6 +13,7 @@ export interface Criterios {
   ufs: string[];
   valorMin: number | null;
   valorMax: number | null;
+  soFederal: boolean;
 }
 
 @Injectable()
@@ -23,13 +24,12 @@ export class LicitacoesService {
   ) {}
 
   /** Busca avulsa da página inicial, sem perfil cadastrado. */
-  async buscar(palavra: string, uf?: string): Promise<LicitacaoAnalisada[]> {
+  async buscar(
+    filtros: Omit<Criterios, 'descricao'>,
+  ): Promise<LicitacaoAnalisada[]> {
     return this.buscarParaEmpresa({
-      descricao: `Empresa que vende ou presta: ${palavra}`,
-      palavras: [palavra],
-      ufs: uf ? [uf] : [],
-      valorMin: null,
-      valorMax: null,
+      ...filtros,
+      descricao: `Empresa que vende ou presta: ${filtros.palavras.join(', ')}`,
     });
   }
 
@@ -47,6 +47,7 @@ export class LicitacoesService {
 
   // Filtro barato antes da IA: palavra e faixa de valor.
   private atende(lic: Licitacao, c: Criterios): boolean {
+    if (c.soFederal && !lic.federal) return false;
     if (!c.palavras.some((p) => contemTermo(lic.objeto, p))) return false;
     // Valor em sigilo ou não informado passa: quem decide é a empresa.
     if (lic.valor === null) return true;

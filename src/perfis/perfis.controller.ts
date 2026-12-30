@@ -55,7 +55,12 @@ export class PerfisController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Get(':id/oportunidades')
   async oportunidades(@Param('id', ParseUUIDPipe) id: string) {
-    return this.licitacoes.buscarParaEmpresa(await this.perfis.obter(id));
+    const perfil = await this.perfis.obter(id);
+    const [licitacoes, enviadas] = await Promise.all([
+      this.licitacoes.buscarParaEmpresa(perfil),
+      this.perfis.idsEnviados(id),
+    ]);
+    return licitacoes.map((l) => ({ ...l, avisada: enviadas.has(l.id) }));
   }
 
   // O número do chat não sai da API: a tela só precisa saber se está conectado.

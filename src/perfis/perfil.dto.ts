@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -59,6 +60,10 @@ export class PerfilDto {
   @IsNumber()
   @Min(0)
   valorMax?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  soFederal?: boolean;
 
   @IsOptional()
   @IsInt()

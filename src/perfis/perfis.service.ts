@@ -15,11 +15,13 @@ export interface Perfil {
   valorMin: number | null;
   valorMax: number | null;
   notaMinima: number;
+  soFederal: boolean;
   chatId: string | null;
 }
 
 const COLUNAS = `id, nome, descricao, palavras, ufs, valor_min AS "valorMin",
-  valor_max AS "valorMax", nota_minima AS "notaMinima", telegram_chat_id AS "chatId"`;
+  valor_max AS "valorMax", nota_minima AS "notaMinima", so_federal AS "soFederal",
+  telegram_chat_id AS "chatId"`;
 
 @Injectable()
 export class PerfisService {
@@ -27,8 +29,8 @@ export class PerfisService {
 
   async criar(dto: PerfilDto): Promise<Perfil> {
     const [perfil] = await this.banco.consultar<Perfil>(
-      `INSERT INTO perfis (nome, descricao, palavras, ufs, valor_min, valor_max, nota_minima)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUNAS}`,
+      `INSERT INTO perfis (nome, descricao, palavras, ufs, valor_min, valor_max, nota_minima, so_federal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLUNAS}`,
       this.valores(dto),
     );
     return perfil;
@@ -37,8 +39,8 @@ export class PerfisService {
   async atualizar(id: string, dto: PerfilDto): Promise<Perfil> {
     const [perfil] = await this.banco.consultar<Perfil>(
       `UPDATE perfis SET nome = $1, descricao = $2, palavras = $3, ufs = $4,
-         valor_min = $5, valor_max = $6, nota_minima = $7
-       WHERE id = $8 RETURNING ${COLUNAS}`,
+         valor_min = $5, valor_max = $6, nota_minima = $7, so_federal = $8
+       WHERE id = $9 RETURNING ${COLUNAS}`,
       [...this.valores(dto), id],
     );
     if (!perfil) throw new NotFoundException('Perfil não encontrado.');
@@ -92,6 +94,14 @@ export class PerfisService {
     return new Set(linhas.map((l) => l.id));
   }
 
+  async idsEnviados(perfilId: string): Promise<Set<string>> {
+    const linhas = await this.banco.consultar<{ id: string }>(
+      'SELECT licitacao_id AS id FROM avaliacoes WHERE perfil_id = $1 AND enviada',
+      [perfilId],
+    );
+    return new Set(linhas.map((l) => l.id));
+  }
+
   async registrarAvaliacoes(
     perfilId: string,
     itens: { id: string; nota: number; enviada: boolean }[],
@@ -125,6 +135,7 @@ export class PerfisService {
       min,
       max,
       dto.notaMinima ?? 6,
+      dto.soFederal ?? false,
     ];
   }
 }

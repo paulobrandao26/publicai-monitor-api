@@ -150,6 +150,41 @@ describe('API', () => {
     });
   });
 
+  it('busca com várias palavras, estados, valor mínimo e só federais', async () => {
+    const federal = {
+      orgaoEntidade: { cnpj: '1', razaoSocial: 'UFPE', esferaId: 'F' },
+    };
+    compras = [
+      compra(5, 'computador', federal),
+      compra(6, 'impressora', federal),
+      compra(1, 'computador barato', federal),
+      compra(7, 'computador da prefeitura'),
+    ];
+    const { body } = await http
+      .get('/licitacoes/buscar')
+      .query({
+        palavra: 'computador, impressora',
+        uf: 'PE,SP',
+        valorMin: 3000,
+        soFederal: 'true',
+      })
+      .expect(200);
+    expect(body.map((l: any) => l.objeto).sort()).toEqual([
+      'computador',
+      'impressora',
+    ]);
+  });
+
+  it('diz quais oportunidades já foram avisadas', async () => {
+    const { id } = await criar({ notaMinima: 8 });
+    compras.push(compra(2, 'Compra de notebook'));
+    notas = (o) => (o.includes('notebook') ? 5 : 9);
+    await conectar(id);
+    await esperar(2);
+    const { body } = await http.get(`/perfis/${id}/oportunidades`).expect(200);
+    expect(body.map((l: any) => l.avisada)).toEqual([true, false]);
+  });
+
   it('recusa busca e perfil inválidos', async () => {
     await http.get('/licitacoes/buscar').query({ palavra: ' ' }).expect(400);
     await http

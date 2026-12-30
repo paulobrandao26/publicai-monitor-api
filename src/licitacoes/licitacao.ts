@@ -5,6 +5,8 @@ export interface Licitacao {
   orgao: string;
   municipio: string;
   uf: string;
+  /** Órgão do governo federal (os outros são estaduais, municipais ou distritais). */
+  federal: boolean;
   valor: number | null;
   prazo: string | null;
   publicadaEm: string | null;
@@ -29,6 +31,7 @@ export function converterDoPncp(lic: any): Licitacao {
     orgao: lic.orgaoEntidade?.razaoSocial ?? 'Desconhecido',
     municipio: lic.unidadeOrgao?.municipioNome ?? '',
     uf: lic.unidadeOrgao?.ufSigla ?? '',
+    federal: lic.orgaoEntidade?.esferaId === 'F',
     valor: lic.valorTotalEstimado > 0 ? lic.valorTotalEstimado : null,
     prazo: comFuso(lic.dataEncerramentoProposta),
     publicadaEm: comFuso(lic.dataPublicacaoPncp),
