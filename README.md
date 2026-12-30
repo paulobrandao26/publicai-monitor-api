@@ -1,98 +1,75 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# API do monitor de licitações
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Procura licitações públicas abertas, usa IA para dar uma nota de quanto cada uma combina com a empresa e avisa no Telegram todos os dias.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+> O site fica em [publicai-monitor-web](https://github.com/paulobrandao26/publicai-monitor-web).
 
-## Description
+## O problema
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Quem vende para o governo precisa procurar licitação todo dia, e a maior parte do que aparece é de outro ramo. Aqui a empresa descreve o que vende uma vez e passa a receber só o que combina.
 
-## Project setup
+## Como funciona
 
-```bash
-$ npm install
+```
+ GitHub Actions (todo dia, 7h17)
+        │
+        ▼
+ perfis com alerta ─► PNCP (licitações abertas nos estados do perfil)
+                          │
+                          ▼
+              filtro por palavra e valor ─► IA (nota de 0 a 10) ─► Telegram
+                                                  │
+                                                  ▼
+                                     Postgres: não repete licitação
 ```
 
-## Compile and run the project
+| Pasta | O que faz |
+|---|---|
+| `src/licitacoes` | Consulta o PNCP, filtra e pede a nota para a IA |
+| `src/perfis` | Cadastro da empresa: ramo, palavras, estados e faixa de valor |
+| `src/alertas` | Robô do Telegram e envio diário |
+| `src/banco` | Conexão com o Postgres e criação das tabelas |
+
+## Decisões e por quê
+
+- **Filtro simples antes da IA.** Palavra e valor cortam a maior parte de graça. A IA só avalia até 20 licitações por perfil.
+- **10 licitações por chamada de IA.** Gasta menos do limite gratuito do que uma chamada para cada.
+- **"Sem nota" é diferente de "nota 0".** Se a IA falhar, a licitação não é descartada e volta no próximo alerta.
+- **Agendamento fora do servidor.** O plano grátis do Render dorme, então um agendador interno não dispararia. O GitHub Actions acorda a API e pede o envio.
+- **Perfil sem login, por enquanto.** O endereço do perfil é um código aleatório (UUID), e nenhuma rota lista perfis.
+
+## Rotas
+
+| Rota | Para que serve |
+|---|---|
+| `GET /` | Mostra o que está ligado (banco, IA, Telegram) |
+| `GET /licitacoes/buscar?palavra=&uf=` | Busca avulsa |
+| `POST /perfis` · `GET`, `PUT`, `DELETE /perfis/:id` | Perfil da empresa |
+| `GET /perfis/:id/oportunidades` | Licitações abertas que combinam com o perfil |
+| `POST /alertas/executar` | Envio diário (exige `x-cron-secret`) |
+| `POST /telegram/webhook` | Mensagens do robô (exige o segredo do Telegram) |
+
+## Rodar na sua máquina
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm install
+cp .env.example .env   # preencha as chaves; o arquivo explica cada uma
+npm run start:dev
 ```
 
-## Run tests
+Só a busca funciona sem banco. Para perfis e alertas, preencha `DATABASE_URL`.
+
+## Testes
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm test           # busca por palavra
+npm run test:e2e   # API completa, com Postgres de verdade; PNCP, IA e Telegram simulados
 ```
 
-## Deployment
+Os testes de integração **apagam a tabela de perfis**: use um banco só para teste em `DATABASE_URL`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Limites conhecidos
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- Só consulta o PNCP, em pregão eletrônico e dispensa. Outros portais ficam de fora.
+- A nota se baseia no título da licitação, não no edital. O próximo passo é ler o edital com RAG.
+- O GitHub pausa agendamentos em repositório público que fica 60 dias sem atividade.

@@ -1,25 +1,28 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString, Length } from 'class-validator';
 import { LicitacoesService } from './licitacoes.service';
+import { UFS } from './ufs';
 
-class ResumirDto {
-  descricao: string;
+class BuscarDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Length(2, 80)
+  palavra: string;
+
+  @IsOptional()
+  @IsIn(UFS)
+  uf?: string;
 }
 
 @Controller('licitacoes')
 export class LicitacoesController {
-  constructor(private readonly licitacoesService: LicitacoesService) {}
+  constructor(private readonly licitacoes: LicitacoesService) {}
 
-  @Post('resumir')
-  async resumir(@Body() body: ResumirDto) {
-    const resumo = await this.licitacoesService.resumirLicitacao(
-      body.descricao,
-    );
-    return { resumo };
-  }
-
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Get('buscar')
-  async buscar(@Query('palavra') palavra: string) {
-    const resultado = await this.licitacoesService.buscarEAnalisar(palavra);
-    return resultado;
+  buscar(@Query() { palavra, uf }: BuscarDto) {
+    return this.licitacoes.buscar(palavra, uf);
   }
 }
